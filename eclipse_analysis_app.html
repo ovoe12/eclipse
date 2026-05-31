@@ -1,0 +1,880 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>일식 시간대 해수면 편차 다항회귀 분석</title>
+  <style>
+    :root {
+      --bg: #f4f7f7;
+      --panel: #ffffff;
+      --ink: #17202a;
+      --muted: #596777;
+      --line: #d8e0e4;
+      --teal: #087f8c;
+      --green: #2f855a;
+      --amber: #b7791f;
+      --rose: #c2415b;
+      --soft: #eaf6f6;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Malgun Gothic", "Apple SD Gothic Neo", Arial, sans-serif;
+      line-height: 1.55;
+    }
+
+    main {
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: 28px 18px 48px;
+    }
+
+    header,
+    section {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 22px;
+      margin-bottom: 16px;
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      font-size: 28px;
+      line-height: 1.25;
+    }
+
+    h2 {
+      margin: 0 0 14px;
+      font-size: 20px;
+    }
+
+    h3 {
+      margin: 0 0 8px;
+      font-size: 16px;
+    }
+
+    p {
+      margin: 0 0 10px;
+    }
+
+    a {
+      color: var(--teal);
+    }
+
+    code {
+      padding: 2px 5px;
+      border-radius: 4px;
+      background: #edf2f4;
+      font-family: Consolas, monospace;
+    }
+
+    .subtle {
+      color: var(--muted);
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(160px, 1fr));
+      gap: 12px;
+      margin-top: 16px;
+    }
+
+    label {
+      display: block;
+      color: var(--muted);
+      font-size: 13px;
+      margin-bottom: 5px;
+    }
+
+    select {
+      width: 100%;
+      min-height: 40px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: white;
+      color: var(--ink);
+      padding: 8px 10px;
+      font-size: 15px;
+    }
+
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .kpi {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 14px;
+      background: #fbfdfd;
+    }
+
+    .kpi span {
+      display: block;
+      color: var(--muted);
+      font-size: 13px;
+      margin-bottom: 4px;
+    }
+
+    .kpi strong {
+      display: block;
+      font-size: 23px;
+      line-height: 1.2;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .chart-block {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 14px;
+      background: #fbfdfd;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 320px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+      font-size: 14px;
+    }
+
+    th,
+    td {
+      border: 1px solid var(--line);
+      padding: 9px 10px;
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th {
+      background: var(--soft);
+      color: #164e58;
+    }
+
+    .notice {
+      border: 1px solid #edcf8d;
+      background: #fff8e8;
+      color: #76510d;
+      border-radius: 8px;
+      padding: 12px 14px;
+      margin-top: 12px;
+    }
+
+    .result {
+      border-left: 4px solid var(--teal);
+      background: var(--soft);
+      padding: 13px 15px;
+      border-radius: 6px;
+      margin-top: 10px;
+    }
+
+    .source-list {
+      margin: 8px 0 0;
+      padding-left: 20px;
+    }
+
+    @media (max-width: 840px) {
+      main {
+        padding: 18px 10px 34px;
+      }
+
+      header,
+      section {
+        padding: 16px;
+      }
+
+      h1 {
+        font-size: 23px;
+      }
+
+      .controls,
+      .kpis,
+      .grid-2 {
+        grid-template-columns: 1fr;
+      }
+
+      canvas {
+        height: 280px;
+      }
+
+      table {
+        display: block;
+        overflow-x: auto;
+        white-space: nowrap;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>일식 시간대 해수면 편차 다항회귀 분석</h1>
+      <p class="subtle">
+        Charleston과 Cornwall의 일식 시작-종료 시간대를 먼저 표시한 뒤,
+        그 시간대의 <code>sea_level_anomaly</code>를 종속변수로 두고 풍속, 일식 기준 상대 시간, 지역과의 관계를 비교한다.
+        해수면, 풍속, 일식 시간 정보는 프로그램이 지정된 공개 출처에서 자동으로 가져온다.
+      </p>
+      <div class="controls">
+        <div>
+          <label for="regionSelect">분석 지역</label>
+          <select id="regionSelect">
+            <option value="all">전체 지역</option>
+            <option value="charleston">Charleston</option>
+            <option value="cornwall">Cornwall / Newlyn</option>
+          </select>
+        </div>
+        <div>
+          <label for="degreeSelect">다항회귀 차수</label>
+          <select id="degreeSelect">
+            <option value="1">1차</option>
+            <option value="2" selected>2차</option>
+            <option value="3">3차</option>
+          </select>
+        </div>
+        <div>
+          <label for="windowSelect">종속변수 분석 구간</label>
+          <select id="windowSelect">
+            <option value="window" selected>일식 시작-종료 시간대</option>
+            <option value="day">일식이 있었던 하루 전체</option>
+          </select>
+        </div>
+      </div>
+      <div id="dataStatus" class="notice">데이터를 불러오는 중입니다.</div>
+    </header>
+
+    <section>
+      <h2>분석 요약</h2>
+      <div class="kpis">
+        <div class="kpi">
+          <span>전체 관측 행</span>
+          <strong id="kpiRows">-</strong>
+        </div>
+        <div class="kpi">
+          <span>분석 구간 행</span>
+          <strong id="kpiWindowRows">-</strong>
+        </div>
+        <div class="kpi">
+          <span>평균 잔차</span>
+          <strong id="kpiMeanResidual">-</strong>
+        </div>
+        <div class="kpi">
+          <span>RMSE</span>
+          <strong id="kpiRmse">-</strong>
+        </div>
+        <div class="kpi">
+          <span>풍속-잔차 상관</span>
+          <strong id="kpiCorr">-</strong>
+        </div>
+      </div>
+      <div id="interpretation" class="result"></div>
+      <div id="modelWarning" class="notice"></div>
+    </section>
+
+    <section>
+      <h2>지역별 일식 시간대</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>지역</th>
+            <th>대표 관측소</th>
+            <th>일식 시작</th>
+            <th>일식 최대</th>
+            <th>일식 종료</th>
+            <th>해수면 평균 기준</th>
+          </tr>
+        </thead>
+        <tbody id="eclipseTable"></tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>그래프</h2>
+      <div class="grid-2">
+        <div class="chart-block">
+          <h3>평상시 시간-해수면 편차와 일식 구간</h3>
+          <canvas id="normalChart"></canvas>
+        </div>
+        <div class="chart-block">
+          <h3>일식 구간 관측값과 평상시 예측값</h3>
+          <canvas id="comparisonChart"></canvas>
+        </div>
+        <div class="chart-block">
+          <h3>풍속과 해수면 편차 잔차</h3>
+          <canvas id="windResidualChart"></canvas>
+        </div>
+        <div class="chart-block">
+          <h3>일식 시간대 다항회귀 적합값</h3>
+          <canvas id="eclipseFitChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>다항회귀 결과</h2>
+      <p class="subtle">
+        모델 A는 평상시 자료로 학습한 기준 모델이다. 모델 B는 선택한 일식 분석 구간의
+        <code>sea_level_anomaly</code>를 종속변수로 하여 학습한 비교 모델이다.
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th>모델</th>
+            <th>학습 자료</th>
+            <th>R²</th>
+            <th>RMSE</th>
+            <th>일차 풍속 계수</th>
+            <th>비고</th>
+          </tr>
+        </thead>
+        <tbody id="modelTable"></tbody>
+      </table>
+      <h3 style="margin-top: 18px;">모델 B 계수</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>항</th>
+            <th>계수</th>
+          </tr>
+        </thead>
+        <tbody id="coefTable"></tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>자료 출처와 제한점</h2>
+      <ul class="source-list" id="sourceList"></ul>
+      <div class="notice">
+        이 프로그램은 교육용 탐색 분석이다. 해수면은 조석, 기압, 풍향, 폭풍해일, 항만 지형의 영향을 크게 받으므로
+        다항회귀 결과만으로 일식을 직접 원인으로 단정하면 안 된다.
+      </div>
+    </section>
+  </main>
+
+  <script src="data/eclipse_data.js"></script>
+  <script>
+    const appState = {
+      palette: {
+        normal: "#8a9aa5",
+        eclipse: "#c2415b",
+        prediction: "#087f8c",
+        residual: "#b7791f",
+        fit: "#2f855a"
+      }
+    };
+
+    const regionSelect = document.getElementById("regionSelect");
+    const degreeSelect = document.getElementById("degreeSelect");
+    const windowSelect = document.getElementById("windowSelect");
+
+    regionSelect.addEventListener("change", render);
+    degreeSelect.addEventListener("change", render);
+    windowSelect.addEventListener("change", render);
+
+    function fmt(value, digits = 3) {
+      if (value === null || value === undefined || Number.isNaN(value)) return "-";
+      return Number(value).toFixed(digits);
+    }
+
+    function baseValues(row, mode, scaler) {
+      const regionFlag = row.region_id === "cornwall" ? 1 : 0;
+      const timeValue = mode === "eclipse" ? row.eclipse_time_offset_hours : row.window_hour_index;
+      const raw = [row.wind_speed_ms, timeValue, regionFlag];
+      if (!scaler) return raw;
+      return raw.map((value, index) => (value - scaler.mean[index]) / scaler.std[index]);
+    }
+
+    function buildSpecs(degree) {
+      const specs = [[]];
+      function extend(start, depth, current) {
+        if (depth === 0) {
+          specs.push(current.slice());
+          return;
+        }
+        for (let i = start; i < 3; i += 1) {
+          current.push(i);
+          extend(i, depth - 1, current);
+          current.pop();
+        }
+      }
+      for (let d = 1; d <= degree; d += 1) {
+        extend(0, d, []);
+      }
+      return specs;
+    }
+
+    function specName(spec, mode) {
+      if (spec.length === 0) return "절편";
+      const names = mode === "eclipse"
+        ? ["풍속", "일식 기준 상대 시간", "지역"]
+        : ["풍속", "기간 내 시간", "지역"];
+      const counts = new Map();
+      spec.forEach((index) => counts.set(index, (counts.get(index) || 0) + 1));
+      return Array.from(counts.entries()).map(([index, count]) => {
+        return count === 1 ? names[index] : `${names[index]}^${count}`;
+      }).join(" x ");
+    }
+
+    function featureVector(row, specs, mode, scaler) {
+      const values = baseValues(row, mode, scaler);
+      return specs.map((spec) => spec.reduce((product, index) => product * values[index], 1));
+    }
+
+    function makeScaler(rows, mode) {
+      const matrix = rows.map((row) => baseValues(row, mode, null));
+      const mean = [0, 1, 2].map((i) => matrix.reduce((sum, row) => sum + row[i], 0) / Math.max(1, matrix.length));
+      const std = [0, 1, 2].map((i) => {
+        const variance = matrix.reduce((sum, row) => sum + Math.pow(row[i] - mean[i], 2), 0) / Math.max(1, matrix.length);
+        const value = Math.sqrt(variance);
+        return value > 1e-9 ? value : 1;
+      });
+      return { mean, std };
+    }
+
+    function fitModel(rows, degree, mode) {
+      const specs = buildSpecs(degree);
+      const scaler = makeScaler(rows, mode);
+      const x = rows.map((row) => featureVector(row, specs, mode, scaler));
+      const y = rows.map((row) => row.sea_level_anomaly_m);
+      const columns = specs.length;
+      const xtx = Array.from({ length: columns }, () => Array(columns).fill(0));
+      const xty = Array(columns).fill(0);
+
+      for (let r = 0; r < x.length; r += 1) {
+        for (let i = 0; i < columns; i += 1) {
+          xty[i] += x[r][i] * y[r];
+          for (let j = 0; j < columns; j += 1) {
+            xtx[i][j] += x[r][i] * x[r][j];
+          }
+        }
+      }
+
+      const lambda = rows.length <= columns ? 0.05 : 0.0005;
+      for (let i = 1; i < columns; i += 1) {
+        xtx[i][i] += lambda;
+      }
+
+      const beta = solveLinearSystem(xtx, xty);
+      const predictions = rows.map((row) => predict(row, { beta, specs, scaler, mode }));
+      const metrics = regressionMetrics(y, predictions);
+      return {
+        beta,
+        specs,
+        scaler,
+        mode,
+        degree,
+        featureCount: columns,
+        rowCount: rows.length,
+        metrics,
+        featureNames: specs.map((spec) => specName(spec, mode))
+      };
+    }
+
+    function solveLinearSystem(matrix, vector) {
+      const n = vector.length;
+      const a = matrix.map((row, i) => row.concat(vector[i]));
+      for (let i = 0; i < n; i += 1) {
+        let pivot = i;
+        for (let r = i + 1; r < n; r += 1) {
+          if (Math.abs(a[r][i]) > Math.abs(a[pivot][i])) pivot = r;
+        }
+        if (Math.abs(a[pivot][i]) < 1e-12) {
+          a[pivot][i] = 1e-12;
+        }
+        if (pivot !== i) {
+          const temp = a[i];
+          a[i] = a[pivot];
+          a[pivot] = temp;
+        }
+        const div = a[i][i];
+        for (let c = i; c <= n; c += 1) a[i][c] /= div;
+        for (let r = 0; r < n; r += 1) {
+          if (r === i) continue;
+          const factor = a[r][i];
+          for (let c = i; c <= n; c += 1) {
+            a[r][c] -= factor * a[i][c];
+          }
+        }
+      }
+      return a.map((row) => row[n]);
+    }
+
+    function predict(row, model) {
+      const features = featureVector(row, model.specs, model.mode, model.scaler);
+      return features.reduce((sum, value, index) => sum + value * model.beta[index], 0);
+    }
+
+    function regressionMetrics(actual, predicted) {
+      if (!actual.length) return { r2: null, rmse: null, meanResidual: null };
+      const mean = actual.reduce((sum, value) => sum + value, 0) / actual.length;
+      let sse = 0;
+      let sst = 0;
+      let residualSum = 0;
+      for (let i = 0; i < actual.length; i += 1) {
+        const residual = actual[i] - predicted[i];
+        residualSum += residual;
+        sse += residual * residual;
+        sst += Math.pow(actual[i] - mean, 2);
+      }
+      return {
+        r2: sst > 1e-12 ? 1 - sse / sst : null,
+        rmse: Math.sqrt(sse / actual.length),
+        meanResidual: residualSum / actual.length
+      };
+    }
+
+    function correlation(rows, xKey, yKey) {
+      if (rows.length < 2) return null;
+      const xs = rows.map((row) => row[xKey]);
+      const ys = rows.map((row) => row[yKey]);
+      const xMean = xs.reduce((sum, value) => sum + value, 0) / xs.length;
+      const yMean = ys.reduce((sum, value) => sum + value, 0) / ys.length;
+      let numerator = 0;
+      let xDen = 0;
+      let yDen = 0;
+      for (let i = 0; i < rows.length; i += 1) {
+        const xd = xs[i] - xMean;
+        const yd = ys[i] - yMean;
+        numerator += xd * yd;
+        xDen += xd * xd;
+        yDen += yd * yd;
+      }
+      const denominator = Math.sqrt(xDen * yDen);
+      return denominator > 1e-12 ? numerator / denominator : null;
+    }
+
+    function selectedRows() {
+      const region = regionSelect.value;
+      return window.ECLIPSE_DATA.records.filter((row) => region === "all" || row.region_id === region);
+    }
+
+    function analysisRows(rows) {
+      if (windowSelect.value === "day") {
+        return rows.filter((row) => row.period_type === "eclipse_day");
+      }
+      return rows.filter((row) => row.in_eclipse_window);
+    }
+
+    function drawChart(canvas, series, options) {
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+      canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+      const ctx = canvas.getContext("2d");
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, rect.width, rect.height);
+
+      const margin = { left: 54, right: 18, top: 22, bottom: 46 };
+      const plot = {
+        x: margin.left,
+        y: margin.top,
+        w: rect.width - margin.left - margin.right,
+        h: rect.height - margin.top - margin.bottom
+      };
+      const allPoints = series.flatMap((s) => s.points);
+      if (!allPoints.length) {
+        ctx.fillStyle = "#596777";
+        ctx.font = "14px Malgun Gothic, Arial";
+        ctx.fillText("표시할 데이터가 없습니다.", 18, 30);
+        return;
+      }
+
+      let xMin = options.xMin ?? Math.min(...allPoints.map((p) => p.x));
+      let xMax = options.xMax ?? Math.max(...allPoints.map((p) => p.x));
+      let yMin = options.yMin ?? Math.min(...allPoints.map((p) => p.y));
+      let yMax = options.yMax ?? Math.max(...allPoints.map((p) => p.y));
+      if (Math.abs(xMax - xMin) < 1e-9) {
+        xMin -= 1;
+        xMax += 1;
+      }
+      if (Math.abs(yMax - yMin) < 1e-9) {
+        yMin -= 1;
+        yMax += 1;
+      }
+      const yPad = (yMax - yMin) * 0.08;
+      yMin -= yPad;
+      yMax += yPad;
+
+      const xScale = (x) => plot.x + ((x - xMin) / (xMax - xMin)) * plot.w;
+      const yScale = (y) => plot.y + plot.h - ((y - yMin) / (yMax - yMin)) * plot.h;
+
+      ctx.strokeStyle = "#d8e0e4";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(plot.x, plot.y);
+      ctx.lineTo(plot.x, plot.y + plot.h);
+      ctx.lineTo(plot.x + plot.w, plot.y + plot.h);
+      ctx.stroke();
+
+      ctx.fillStyle = "#596777";
+      ctx.font = "12px Malgun Gothic, Arial";
+      for (let i = 0; i <= 4; i += 1) {
+        const x = plot.x + (plot.w * i) / 4;
+        const value = xMin + ((xMax - xMin) * i) / 4;
+        ctx.fillText(value.toFixed(options.xDigits ?? 1), x - 14, plot.y + plot.h + 19);
+      }
+      for (let i = 0; i <= 4; i += 1) {
+        const y = plot.y + (plot.h * i) / 4;
+        const value = yMax - ((yMax - yMin) * i) / 4;
+        ctx.fillText(value.toFixed(options.yDigits ?? 2), 8, y + 4);
+      }
+      ctx.fillText(options.xLabel || "", plot.x + plot.w / 2 - 34, rect.height - 12);
+      ctx.save();
+      ctx.translate(14, plot.y + plot.h / 2 + 34);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillText(options.yLabel || "", 0, 0);
+      ctx.restore();
+
+      series.forEach((s, index) => {
+        const points = s.points.slice().sort((a, b) => a.x - b.x);
+        ctx.strokeStyle = s.color;
+        ctx.fillStyle = s.color;
+        ctx.globalAlpha = s.alpha ?? 1;
+        if (s.type === "line" && points.length > 1) {
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          points.forEach((point, i) => {
+            const x = xScale(point.x);
+            const y = yScale(point.y);
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          });
+          ctx.stroke();
+        } else {
+          points.forEach((point) => {
+            ctx.beginPath();
+            ctx.arc(xScale(point.x), yScale(point.y), s.radius || 3, 0, Math.PI * 2);
+            ctx.fill();
+          });
+        }
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = s.color;
+        ctx.font = "12px Malgun Gothic, Arial";
+        ctx.fillRect(plot.x + 8 + index * 118, 5, 10, 10);
+        ctx.fillStyle = "#17202a";
+        ctx.fillText(s.label, plot.x + 22 + index * 118, 14);
+      });
+    }
+
+    function linearTrend(points) {
+      if (points.length < 2) return [];
+      const xMean = points.reduce((sum, p) => sum + p.x, 0) / points.length;
+      const yMean = points.reduce((sum, p) => sum + p.y, 0) / points.length;
+      let numerator = 0;
+      let denominator = 0;
+      points.forEach((p) => {
+        numerator += (p.x - xMean) * (p.y - yMean);
+        denominator += Math.pow(p.x - xMean, 2);
+      });
+      if (denominator < 1e-12) return [];
+      const slope = numerator / denominator;
+      const intercept = yMean - slope * xMean;
+      const xs = points.map((p) => p.x);
+      const min = Math.min(...xs);
+      const max = Math.max(...xs);
+      return [
+        { x: min, y: intercept + slope * min },
+        { x: max, y: intercept + slope * max }
+      ];
+    }
+
+    function renderEclipseTable() {
+      const rows = window.ECLIPSE_DATA.metadata.regions.map((region) => {
+        const mean = fmt(region.normal_mean_sea_level_m, 3);
+        return `
+          <tr>
+            <td>${region.short_label}</td>
+            <td>${region.station}</td>
+            <td>${utcToLocal(region.eclipse_start_utc, region)}</td>
+            <td>${utcToLocal(region.eclipse_max_utc, region)}</td>
+            <td>${utcToLocal(region.eclipse_end_utc, region)}</td>
+            <td>평상시 평균 ${mean} m</td>
+          </tr>
+        `;
+      });
+      document.getElementById("eclipseTable").innerHTML = rows.join("");
+    }
+
+    function utcToLocal(value, region) {
+      const date = new Date(value);
+      const local = new Date(date.getTime() + region.local_offset_hours * 60 * 60 * 1000);
+      const pad = (n) => String(n).padStart(2, "0");
+      return `${local.getUTCFullYear()}-${pad(local.getUTCMonth() + 1)}-${pad(local.getUTCDate())} ${pad(local.getUTCHours())}:${pad(local.getUTCMinutes())} ${region.local_tz}`;
+    }
+
+    function renderSources() {
+      const meta = window.ECLIPSE_DATA.metadata;
+      const items = [];
+      meta.regions.forEach((region) => {
+        items.push(`<li>${region.short_label} 해수면: <a href="${region.sea_level_source_url}">${region.sea_level_source}</a></li>`);
+        items.push(`<li>${region.short_label} 일식 시간: <a href="${region.eclipse_time_source_url}">${region.eclipse_time_source}</a></li>`);
+      });
+      items.push(`<li>풍속: <a href="${meta.wind_source_url}">${meta.wind_source}</a></li>`);
+      document.getElementById("sourceList").innerHTML = items.join("");
+    }
+
+    function render() {
+      if (!window.ECLIPSE_DATA) {
+        document.getElementById("dataStatus").textContent = "data/eclipse_data.js가 없습니다. prepare_eclipse_data.py를 먼저 실행하세요.";
+        return;
+      }
+
+      const rows = selectedRows();
+      const degree = Number(degreeSelect.value);
+      const normalRows = rows.filter((row) => row.period_type === "normal");
+      const targetRows = analysisRows(rows);
+
+      if (!rows.length || !normalRows.length || !targetRows.length) {
+        document.getElementById("dataStatus").textContent = "선택한 조건에 사용할 데이터가 부족합니다.";
+        return;
+      }
+
+      const baselineModel = fitModel(normalRows, degree, "normal");
+      targetRows.forEach((row) => {
+        row.baseline_prediction = predict(row, baselineModel);
+        row.baseline_residual = row.sea_level_anomaly_m - row.baseline_prediction;
+      });
+      const targetActual = targetRows.map((row) => row.sea_level_anomaly_m);
+      const targetPred = targetRows.map((row) => row.baseline_prediction);
+      const targetMetrics = regressionMetrics(targetActual, targetPred);
+      const corr = correlation(targetRows, "wind_speed_ms", "baseline_residual");
+      const eclipseModel = fitModel(targetRows, degree, "eclipse");
+      targetRows.forEach((row) => {
+        row.eclipse_fit = predict(row, eclipseModel);
+      });
+
+      document.getElementById("dataStatus").textContent =
+        `자료 생성 시각: ${window.ECLIPSE_DATA.metadata.generated_at_utc}, 해수면 편차 기준: ${window.ECLIPSE_DATA.metadata.sea_level_anomaly_definition}`;
+      document.getElementById("kpiRows").textContent = rows.length;
+      document.getElementById("kpiWindowRows").textContent = targetRows.length;
+      document.getElementById("kpiMeanResidual").textContent = `${fmt(targetMetrics.meanResidual, 3)} m`;
+      document.getElementById("kpiRmse").textContent = `${fmt(targetMetrics.rmse, 3)} m`;
+      document.getElementById("kpiCorr").textContent = fmt(corr, 3);
+
+      const absCorr = corr === null ? 0 : Math.abs(corr);
+      const relationText = absCorr >= 0.7 ? "강한 상관 가능성" : absCorr >= 0.4 ? "중간 정도의 상관 가능성" : "뚜렷한 선형 상관은 약함";
+      document.getElementById("interpretation").innerHTML =
+        `선택한 분석 구간에서 평상시 모델 대비 평균 잔차는 <strong>${fmt(targetMetrics.meanResidual, 3)} m</strong>이고,
+        풍속과 잔차의 상관계수는 <strong>${fmt(corr, 3)}</strong>이다. 현재 설정에서는 <strong>${relationText}</strong>으로 해석한다.`;
+
+      const warning = [];
+      if (targetRows.length <= eclipseModel.featureCount) {
+        warning.push(`선택한 일식 분석 행 ${targetRows.length}개보다 모델 항 ${eclipseModel.featureCount}개가 많거나 비슷하여 과적합 위험이 큽니다.`);
+      }
+      if (degree >= 3) {
+        warning.push("3차 모델은 작은 일식 시간대 표본에서 계수가 불안정할 수 있습니다.");
+      }
+      document.getElementById("modelWarning").style.display = warning.length ? "block" : "none";
+      document.getElementById("modelWarning").textContent = warning.join(" ");
+
+      renderCharts(rows, normalRows, targetRows);
+      renderModelTables(baselineModel, eclipseModel, targetMetrics, corr);
+    }
+
+    function renderCharts(rows, normalRows, targetRows) {
+      const normalPoints = normalRows.map((row) => ({ x: row.local_hour, y: row.sea_level_anomaly_m }));
+      const eclipsePoints = targetRows.map((row) => ({ x: row.local_hour, y: row.sea_level_anomaly_m }));
+      drawChart(document.getElementById("normalChart"), [
+        { label: "평상시", color: appState.palette.normal, points: normalPoints, type: "scatter", alpha: 0.45, radius: 2.5 },
+        { label: "일식 구간", color: appState.palette.eclipse, points: eclipsePoints, type: "scatter", radius: 4 }
+      ], {
+        xMin: 0,
+        xMax: 24,
+        xLabel: "현지 시각",
+        yLabel: "해수면 편차 m"
+      });
+
+      const observed = targetRows.map((row) => ({ x: row.eclipse_time_offset_hours, y: row.sea_level_anomaly_m }));
+      const predicted = targetRows.map((row) => ({ x: row.eclipse_time_offset_hours, y: row.baseline_prediction }));
+      drawChart(document.getElementById("comparisonChart"), [
+        { label: "관측값", color: appState.palette.eclipse, points: observed, type: "line" },
+        { label: "평상시 예측", color: appState.palette.prediction, points: predicted, type: "line" }
+      ], {
+        xLabel: "일식 최대 기준 시간 h",
+        yLabel: "해수면 편차 m"
+      });
+
+      const residualPoints = targetRows.map((row) => ({ x: row.wind_speed_ms, y: row.baseline_residual }));
+      const trend = linearTrend(residualPoints);
+      drawChart(document.getElementById("windResidualChart"), [
+        { label: "잔차", color: appState.palette.residual, points: residualPoints, type: "scatter", radius: 4 },
+        { label: "추세선", color: appState.palette.prediction, points: trend, type: "line" }
+      ], {
+        xLabel: "풍속 m/s",
+        yLabel: "관측값-예측값 m"
+      });
+
+      const fit = targetRows.map((row) => ({ x: row.eclipse_time_offset_hours, y: row.eclipse_fit }));
+      drawChart(document.getElementById("eclipseFitChart"), [
+        { label: "관측값", color: appState.palette.eclipse, points: observed, type: "scatter", radius: 4 },
+        { label: "모델 B 적합", color: appState.palette.fit, points: fit, type: "line" }
+      ], {
+        xLabel: "일식 최대 기준 시간 h",
+        yLabel: "해수면 편차 m"
+      });
+    }
+
+    function renderModelTables(baselineModel, eclipseModel, targetMetrics, corr) {
+      const windIndexA = baselineModel.featureNames.indexOf("풍속");
+      const windIndexB = eclipseModel.featureNames.indexOf("풍속");
+      document.getElementById("modelTable").innerHTML = `
+        <tr>
+          <td>모델 A</td>
+          <td>평상시 자료 ${baselineModel.rowCount}행</td>
+          <td>${fmt(baselineModel.metrics.r2, 3)}</td>
+          <td>${fmt(baselineModel.metrics.rmse, 3)} m</td>
+          <td>${windIndexA >= 0 ? fmt(baselineModel.beta[windIndexA], 4) : "-"}</td>
+          <td>일식 구간의 평상시 예상 해수면 편차를 계산하는 기준 모델</td>
+        </tr>
+        <tr>
+          <td>모델 B</td>
+          <td>선택한 일식 분석 구간 ${eclipseModel.rowCount}행</td>
+          <td>${fmt(eclipseModel.metrics.r2, 3)}</td>
+          <td>${fmt(eclipseModel.metrics.rmse, 3)} m</td>
+          <td>${windIndexB >= 0 ? fmt(eclipseModel.beta[windIndexB], 4) : "-"}</td>
+          <td>해수면 편차를 종속변수로 둔 일식 구간 내부 모델, 풍속-잔차 상관 ${fmt(corr, 3)}</td>
+        </tr>
+      `;
+
+      const rows = eclipseModel.featureNames.map((name, index) => `
+        <tr>
+          <td>${name}</td>
+          <td>${fmt(eclipseModel.beta[index], 6)}</td>
+        </tr>
+      `);
+      document.getElementById("coefTable").innerHTML = rows.join("");
+    }
+
+    function boot() {
+      if (!window.ECLIPSE_DATA) {
+        document.getElementById("dataStatus").textContent = "data/eclipse_data.js를 찾을 수 없습니다. prepare_eclipse_data.py를 실행해 데이터 파일을 생성하세요.";
+        return;
+      }
+      renderEclipseTable();
+      renderSources();
+      render();
+    }
+
+    window.addEventListener("resize", render);
+    boot();
+  </script>
+</body>
+</html>
